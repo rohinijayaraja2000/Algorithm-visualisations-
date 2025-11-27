@@ -1,0 +1,1223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Interactive KNN Simulation</title>
+
+<!-- Chart.js for optional bar chart (used for confusion matrix accuracy visualization if desired later) -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+    :root {
+        --bg: #f5f5f7;
+        --panel: #ffffff;
+        --border: #d1d5db;
+        --text-main: #111827;
+        --text-muted: #6b7280;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+        margin: 0;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: var(--bg);
+        color: var(--text-main);
+    }
+
+    header {
+        padding: 10px 16px;
+        background: #111827;
+        color: #f9fafb;
+    }
+
+    header h1 {
+        margin: 0;
+        font-size: 1.25rem;
+    }
+
+    header p {
+        margin: 2px 0 0;
+        font-size: 0.78rem;
+        opacity: 0.85;
+    }
+
+    .layout {
+        display: grid;
+        grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr);
+        gap: 12px;
+        padding: 12px 16px 16px;
+    }
+
+    @media (max-width: 900px) {
+        .layout {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    .panel {
+        background: var(--panel);
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        padding: 10px 12px;
+    }
+
+    .panel-title {
+        font-size: 0.9rem;
+        font-weight: 600;
+        margin-bottom: 6px;
+    }
+
+    .controls-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 12px;
+        align-items: center;
+        font-size: 0.85rem;
+        margin-bottom: 6px;
+    }
+
+    .controls-row label {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+    }
+
+    select,
+    input[type="number"],
+    input[type="text"] {
+        padding: 2px 6px;
+        font-size: 0.85rem;
+    }
+
+    button {
+        padding: 5px 10px;
+        font-size: 0.85rem;
+        border-radius: 4px;
+        border: 1px solid #9ca3af;
+        background: #e5e7eb;
+        cursor: pointer;
+    }
+
+    button.primary {
+        background: #111827;
+        color: #f9fafb;
+        border-color: #111827;
+    }
+
+    button.primary:hover {
+        background: #374151;
+    }
+
+    button:hover {
+        filter: brightness(0.98);
+    }
+
+    #canvasContainer {
+        margin-top: 6px;
+        border-radius: 6px;
+        border: 1px solid var(--border);
+        background: #ffffff;
+        overflow: hidden;
+        height: 460px;
+    }
+
+    #knnCanvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+    }
+
+    .mode-toggle {
+        display: inline-flex;
+        gap: 0;
+        border-radius: 6px;
+        border: 1px solid #9ca3af;
+        overflow: hidden;
+    }
+
+    .mode-btn {
+        border: none;
+        background: #e5e7eb;
+        padding: 4px 10px;
+        font-size: 0.82rem;
+        cursor: pointer;
+    }
+
+    .mode-btn.active {
+        background: #111827;
+        color: #f9fafb;
+    }
+
+    .info-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+        gap: 6px;
+        margin-top: 8px;
+    }
+
+    .info-card {
+        border-radius: 6px;
+        border: 1px solid var(--border);
+        padding: 6px 8px;
+        font-size: 0.8rem;
+    }
+
+    .info-label {
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        font-size: 0.7rem;
+        color: var(--text-muted);
+    }
+
+    .info-value {
+        margin-top: 2px;
+        font-weight: 600;
+    }
+
+    .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        font-size: 0.78rem;
+        margin-top: 6px;
+    }
+
+    .legend-item {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+    }
+
+    .legend-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 999px;
+    }
+
+    .legend-query {
+        width: 12px;
+        height: 12px;
+        border-radius: 2px;
+        background: #111827;
+    }
+
+    .legend-neighbor {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        border: 2px solid #111827;
+        box-sizing: border-box;
+        background: transparent;
+    }
+
+    .small-text {
+        font-size: 0.78rem;
+        color: var(--text-muted);
+        margin-top: 4px;
+    }
+
+    .help-box {
+        margin-top: 8px;
+        padding: 6px 8px;
+        font-size: 0.78rem;
+        border-radius: 6px;
+        border: 1px solid #c7d2fe;
+        background: #eef2ff;
+    }
+
+    .preset-buttons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 4px;
+    }
+
+    .table-small {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.78rem;
+        margin-top: 4px;
+    }
+
+    .table-small th,
+    .table-small td {
+        border: 1px solid #e5e7eb;
+        padding: 3px 4px;
+        text-align: center;
+    }
+
+    .table-small th {
+        background: #f3f4f6;
+        font-weight: 600;
+    }
+
+    .state-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+    }
+
+    .state-dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 999px;
+        background: #9ca3af;
+    }
+
+    .state-idle { background: #9ca3af; }
+    .state-ready { background: #22c55e; }
+    .state-query { background: #60a5fa; }
+
+    .cmatrix {
+        margin-top: 6px;
+        font-size: 0.78rem;
+    }
+
+    .cmatrix table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+    .cmatrix th,
+    .cmatrix td {
+        border: 1px solid #e5e7eb;
+        padding: 3px 4px;
+        text-align: center;
+    }
+    .cmatrix th {
+        background: #f3f4f6;
+    }
+    .cmatrix td.diag {
+        background: #dcfce7;
+    }
+</style>
+</head>
+<body>
+<header>
+    <h1>Interactive KNN Simulation</h1>
+    <p>Switch between classification and regression, place training/query points, and see KNN predictions, neighbors, decision boundaries, and metrics.</p>
+</header>
+
+<div class="layout">
+    <!-- LEFT: Canvas + main controls -->
+    <div class="panel">
+        <div class="panel-title">Simulation</div>
+
+        <div class="controls-row">
+            <span>Mode:</span>
+            <div class="mode-toggle">
+                <button id="modeClassBtn" class="mode-btn active">Classification</button>
+                <button id="modeRegBtn" class="mode-btn">Regression</button>
+            </div>
+
+            <label>
+                K:
+                <select id="kSelect">
+                    <!-- 2–15 -->
+                    <option>2</option><option>3</option><option>4</option>
+                    <option>5</option><option>6</option><option>7</option>
+                    <option>8</option><option>9</option><option>10</option>
+                    <option>11</option><option>12</option><option>13</option>
+                    <option>14</option><option>15</option>
+                </select>
+            </label>
+
+            <label>
+                Distance:
+                <select id="metricSelect">
+                    <option value="euclidean">Euclidean</option>
+                    <option value="manhattan">Manhattan</option>
+                </select>
+            </label>
+
+            <button id="placeQueryBtn">Place Query Point</button>
+            <button id="clearQueryBtn">Clear Query</button>
+            <button id="resetBtn">Reset All</button>
+        </div>
+
+        <div class="controls-row" id="classControls">
+            <label>
+                Class label:
+                <select id="classLabelSelect">
+                    <option value="A">Class A</option>
+                    <option value="B">Class B</option>
+                    <option value="C">Class C</option>
+                </select>
+            </label>
+        </div>
+
+        <div class="controls-row" id="regControls" style="display:none;">
+            <label>
+                Value:
+                <input type="number" id="regValueInput" value="0" step="0.1" style="width:80px;" />
+            </label>
+        </div>
+
+        <div id="canvasContainer">
+            <canvas id="knnCanvas"></canvas>
+        </div>
+
+        <div class="legend">
+            <div class="legend-item">
+                <div class="legend-dot" style="background:#1f77b4;"></div><span>Class A</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-dot" style="background:#d62728;"></div><span>Class B</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-dot" style="background:#2ca02c;"></div><span>Class C</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-query"></div><span>Query point</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-neighbor"></div><span>K nearest neighbors</span>
+            </div>
+        </div>
+
+        <div class="info-grid">
+            <div class="info-card">
+                <div class="info-label">Status</div>
+                <div class="info-value">
+                    <span class="state-pill">
+                        <span id="stateDot" class="state-dot state-idle"></span>
+                        <span id="stateText">Idle</span>
+                    </span>
+                </div>
+            </div>
+            <div class="info-card">
+                <div class="info-label">K</div>
+                <div class="info-value" id="infoK">2</div>
+            </div>
+            <div class="info-card">
+                <div class="info-label">Prediction</div>
+                <div class="info-value" id="infoPrediction">–</div>
+            </div>
+            <div class="info-card">
+                <div class="info-label">Neighbors</div>
+                <div class="info-value" id="infoNeighbors">–</div>
+            </div>
+        </div>
+
+        <div class="help-box">
+            <strong>How to use:</strong><br />
+            • Left-click to add training points (class or value based on current mode).<br />
+            • Right-click to remove the nearest training point.<br />
+            • Click <b>Place Query Point</b> and then left-click on the canvas to drop a query point.<br />
+            • KNN will highlight the K nearest neighbors, draw a radius, and show the prediction and distances.<br />
+            • Classification mode shows a decision boundary background; try changing K and the distance metric to see how it moves.<br />
+            • Use the preset buttons on the right to load example datasets and view a confusion matrix / accuracy.
+        </div>
+    </div>
+
+    <!-- RIGHT: presets, distances, confusion matrix -->
+    <div class="panel">
+        <div class="panel-title">Presets & Metrics</div>
+
+        <div class="small-text">Load example datasets to quickly explore KNN behavior.</div>
+        <div class="preset-buttons">
+            <button id="presetCls1Btn">Two Blobs</button>
+            <button id="presetCls2Btn">Three Blobs</button>
+            <button id="presetCls3Btn">Overlapping Classes</button>
+            <button id="presetCls4Btn">Concentric Circles</button>
+            <button id="presetRegBtn">Noisy Line</button>
+            <button id="presetReg2Btn">Sine Wave</button>
+        </div>
+
+        <div style="margin-top:8px;">
+            <div class="panel-title">Neighbor Distances</div>
+            <table class="table-small" id="neighborTable">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>x</th>
+                        <th>y</th>
+                        <th>Label/Value</th>
+                        <th>Distance</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <!-- Filled by JS -->
+                </tbody>
+            </table>
+        </div>
+
+        <div style="margin-top:8px;">
+            <div class="panel-title">Confusion Matrix (Classification Presets)</div>
+            <div class="small-text">Computed using leave-one-out KNN on the current classification dataset.</div>
+            <div class="cmatrix" id="cmatrixBox">
+                <em class="small-text">Load a classification preset to see confusion matrix and accuracy.</em>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    // ===== Canvas and basic setup =====
+    const canvas = document.getElementById("knnCanvas");
+    const ctx = canvas.getContext("2d");
+
+    function resizeCanvas() {
+        const box = document.getElementById("canvasContainer");
+        canvas.width = box.clientWidth;
+        canvas.height = box.clientHeight;
+        draw();
+    }
+    window.addEventListener("load", resizeCanvas);
+    window.addEventListener("resize", resizeCanvas);
+
+    // ===== UI elements =====
+    const modeClassBtn = document.getElementById("modeClassBtn");
+    const modeRegBtn = document.getElementById("modeRegBtn");
+    const kSelect = document.getElementById("kSelect");
+    const metricSelect = document.getElementById("metricSelect");
+    const placeQueryBtn = document.getElementById("placeQueryBtn");
+    const clearQueryBtn = document.getElementById("clearQueryBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const classControls = document.getElementById("classControls");
+    const regControls = document.getElementById("regControls");
+    const classLabelSelect = document.getElementById("classLabelSelect");
+    const regValueInput = document.getElementById("regValueInput");
+
+    const presetCls1Btn = document.getElementById("presetCls1Btn");
+    const presetCls2Btn = document.getElementById("presetCls2Btn");
+    const presetCls3Btn = document.getElementById("presetCls3Btn");
+    const presetCls4Btn = document.getElementById("presetCls4Btn");
+    const presetRegBtn = document.getElementById("presetRegBtn");
+    const presetReg2Btn = document.getElementById("presetReg2Btn");
+
+    const neighborTableBody = document.querySelector("#neighborTable tbody");
+    const cmatrixBox = document.getElementById("cmatrixBox");
+
+    const stateDot = document.getElementById("stateDot");
+    const stateText = document.getElementById("stateText");
+    const infoK = document.getElementById("infoK");
+    const infoPrediction = document.getElementById("infoPrediction");
+    const infoNeighbors = document.getElementById("infoNeighbors");
+
+    // ===== State =====
+    const classColors = {
+        "A": "#1f77b4",
+        "B": "#d62728",
+        "C": "#2ca02c"
+    };
+
+    let mode = "classification"; // "classification" or "regression"
+    let K = parseInt(kSelect.value, 10);
+    let metric = metricSelect.value; // "euclidean" or "manhattan"
+
+    let points = []; // {x, y, label (string) or value (number), mode:"classification"/"regression"}
+    let queryPoint = null; // {x, y}
+    let neighbors = []; // [{index, dist}]
+    let prediction = null; // classification label or regression value
+    let placingQuery = false;
+
+    let currentPresetType = "none"; // "cls1", "cls2", "reg", "none"
+
+    // ===== FIX: Stacked listener prevention =====
+    let activeCanvasHandler = null;
+
+    function setCanvasHandler(handler) {
+        if (activeCanvasHandler) {
+            canvas.removeEventListener("click", activeCanvasHandler);
+            canvas.removeEventListener("contextmenu", activeCanvasHandler);
+        }
+        activeCanvasHandler = handler;
+        if (handler) {
+            canvas.addEventListener("click", handler);
+            canvas.addEventListener("contextmenu", handler);
+        }
+    }
+
+    function resetInteractionState() {
+        placingQuery = false;
+        queryPoint = null;
+        neighbors = [];
+        prediction = null;
+        infoPrediction.textContent = "–";
+        infoNeighbors.textContent = "–";
+        setCanvasHandler(defaultCanvasHandler);
+    }
+
+    // ===== Utility functions =====
+    function setStatus(type, text) {
+        stateText.textContent = text;
+        stateDot.className = "state-dot " + (type === "ready" ? "state-ready" :
+                                             type === "query" ? "state-query" : "state-idle");
+    }
+
+    function getMousePos(evt) {
+        const rect = canvas.getBoundingClientRect();
+        return {
+            x: evt.clientX - rect.left,
+            y: evt.clientY - rect.top
+        };
+    }
+
+    function distance(a, b) {
+        if (metric === "manhattan") {
+            return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+        }
+        // Euclidean
+        const dx = a.x - b.x;
+        const dy = a.y - b.y;
+        return Math.sqrt(dx * dx + dy * dy);
+    }
+
+    function addPoint(x, y) {
+        if (mode === "classification") {
+            const label = classLabelSelect.value;
+            points.push({ x, y, label, mode: "classification" });
+        } else {
+            const value = parseFloat(regValueInput.value) || 0;
+            points.push({ x, y, value, mode: "regression" });
+        }
+        currentPresetType = "none"; // treat as custom now
+        recompute();
+    }
+
+    function removeNearestPoint(x, y) {
+        if (points.length === 0) return;
+        let bestIndex = -1;
+        let bestDist2 = Infinity;
+        const clickPoint = { x, y };
+        for (let i = 0; i < points.length; i++) {
+            const dx = points[i].x - clickPoint.x;
+            const dy = points[i].y - clickPoint.y;
+            const d2 = dx * dx + dy * dy;
+            if (d2 < bestDist2) {
+                bestDist2 = d2;
+                bestIndex = i;
+            }
+        }
+        const threshold = 12 * 12;
+        if (bestIndex !== -1 && bestDist2 <= threshold) {
+            points.splice(bestIndex, 1);
+        }
+        recompute();
+    }
+
+    // ===== KNN core =====
+    function recompute() {
+        K = parseInt(kSelect.value, 10);
+        metric = metricSelect.value;
+        infoK.textContent = K;
+        neighbors = [];
+        prediction = null;
+
+        if (queryPoint && points.length > 0) {
+            computeNeighborsAndPrediction();
+        } else {
+            setStatus(points.length > 0 ? "ready" : "idle",
+                points.length > 0 ? "Ready (set query point)" : "Idle (add training points)");
+        }
+
+        updateNeighborTable();
+        updateConfusionMatrix();
+        draw();
+    }
+
+    function computeNeighborsAndPrediction() {
+        if (!queryPoint || points.length === 0) return;
+        const dists = points.map((p, idx) => ({
+            index: idx,
+            dist: distance(queryPoint, p)
+        }));
+        dists.sort((a, b) => a.dist - b.dist);
+
+        const kEff = Math.min(K, dists.length);
+        neighbors = dists.slice(0, kEff);
+
+        // classification vs regression
+        if (mode === "classification") {
+            const counts = {};
+            neighbors.forEach(n => {
+                const lab = points[n.index].label;
+                counts[lab] = (counts[lab] || 0) + 1;
+            });
+            let bestLabel = null;
+            let bestCount = -1;
+            Object.keys(counts).forEach(lab => {
+                if (counts[lab] > bestCount) {
+                    bestCount = counts[lab];
+                    bestLabel = lab;
+                }
+            });
+            prediction = bestLabel || null;
+            setStatus("query", "Query classified");
+            infoPrediction.textContent = prediction || "–";
+        } else {
+            let sum = 0;
+            neighbors.forEach(n => {
+                sum += points[n.index].value;
+            });
+            prediction = neighbors.length > 0 ? sum / neighbors.length : null;
+            setStatus("query", "Query regressed");
+            infoPrediction.textContent = (prediction == null) ? "–" : prediction.toFixed(3);
+        }
+        infoNeighbors.textContent = neighbors.length.toString();
+    }
+
+    function updateNeighborTable() {
+        neighborTableBody.innerHTML = "";
+        if (!queryPoint || neighbors.length === 0) return;
+
+        neighbors.forEach((n, i) => {
+            const p = points[n.index];
+            const tr = document.createElement("tr");
+
+            const tdId = document.createElement("td");
+            tdId.textContent = (i + 1).toString();
+            const tdX = document.createElement("td");
+            tdX.textContent = p.x.toFixed(0);
+            const tdY = document.createElement("td");
+            tdY.textContent = p.y.toFixed(0);
+            const tdLabel = document.createElement("td");
+            tdLabel.textContent = mode === "classification" ? p.label : p.value.toFixed(2);
+            const tdDist = document.createElement("td");
+            tdDist.textContent = n.dist.toFixed(2);
+
+            tr.appendChild(tdId);
+            tr.appendChild(tdX);
+            tr.appendChild(tdY);
+            tr.appendChild(tdLabel);
+            tr.appendChild(tdDist);
+            neighborTableBody.appendChild(tr);
+        });
+    }
+
+    // ===== Decision boundary (classification) =====
+    function drawDecisionBoundary() {
+        if (mode !== "classification" || points.length === 0) return;
+
+        const step = 14; // pixel grid step
+        const w = canvas.width;
+        const h = canvas.height;
+
+        const imgData = ctx.createImageData(w, h);
+        const data = imgData.data;
+
+        // sample only every "step" pixels; fill small square with same color
+        for (let y = 0; y < h; y += step) {
+            for (let x = 0; x < w; x += step) {
+                const classLabel = knnClassAt({ x, y }, Math.min(K, points.length));
+                if (!classLabel) continue;
+                const col = hexToRGB(classColors[classLabel] || "#9ca3af");
+                for (let dy = 0; dy < step; dy++) {
+                    const py = y + dy;
+                    if (py >= h) break;
+                    for (let dx = 0; dx < step; dx++) {
+                        const px = x + dx;
+                        if (px >= w) break;
+                        const idx = (py * w + px) * 4;
+                        data[idx]   = col.r;
+                        data[idx+1] = col.g;
+                        data[idx+2] = col.b;
+                        data[idx+3] = 30; // alpha
+                    }
+                }
+            }
+        }
+        ctx.putImageData(imgData, 0, 0);
+    }
+
+    function knnClassAt(point, kEff) {
+        if (points.length === 0) return null;
+        const ds = points.map((p, idx) => ({
+            index: idx,
+            dist: distance(point, p)
+        }));
+        ds.sort((a, b) => a.dist - b.dist);
+        const subset = ds.slice(0, kEff);
+
+        const counts = {};
+        subset.forEach(n => {
+            const lab = points[n.index].label;
+            counts[lab] = (counts[lab] || 0) + 1;
+        });
+        let bestLabel = null;
+        let bestCount = -1;
+        Object.keys(counts).forEach(lab => {
+            if (counts[lab] > bestCount) {
+                bestCount = counts[lab];
+                bestLabel = lab;
+            }
+        });
+        return bestLabel;
+    }
+
+    function hexToRGB(hex) {
+        const c = hex.replace("#", "");
+        const num = parseInt(c, 16);
+        return {
+            r: (num >> 16) & 255,
+            g: (num >> 8) & 255,
+            b: num & 255
+        };
+    }
+
+    // ===== Drawing =====
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Background grid
+        ctx.strokeStyle = "#e5e7eb";
+        ctx.lineWidth = 1;
+        const step = 40;
+        for (let x = 0; x < canvas.width; x += step) {
+            ctx.beginPath();
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, canvas.height);
+            ctx.stroke();
+        }
+        for (let y = 0; y < canvas.height; y += step) {
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(canvas.width, y);
+            ctx.stroke();
+        }
+
+        // Decision boundary underlay (classification mode)
+        drawDecisionBoundary();
+
+        // Training points
+        points.forEach((p, idx) => {
+            let color = mode === "classification"
+                ? (classColors[p.label] || "#6b7280")
+                : "#2563eb";
+
+            // neighbor highlight
+            const isNeighbor = neighbors.some(n => n.index === idx);
+
+            const radius = 5;
+            ctx.beginPath();
+            ctx.fillStyle = color;
+            ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.lineWidth = isNeighbor ? 2 : 1;
+            ctx.strokeStyle = isNeighbor ? "#111827" : "#ffffff";
+            ctx.stroke();
+        });
+
+        // Query point
+        if (queryPoint) {
+            ctx.save();
+            ctx.translate(queryPoint.x, queryPoint.y);
+            const size = 7;
+            ctx.beginPath();
+            ctx.fillStyle = "#111827";
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = 2;
+            ctx.rect(-size, -size, size * 2, size * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+
+            // radius circle / diamond
+            if (neighbors.length > 0) {
+                const maxDist = neighbors[neighbors.length - 1].dist;
+                ctx.beginPath();
+                ctx.setLineDash([5, 5]);
+                ctx.lineWidth = 1.5;
+                ctx.strokeStyle = "#111827";
+
+                if (metric === "euclidean") {
+                    ctx.arc(queryPoint.x, queryPoint.y, maxDist, 0, Math.PI * 2);
+                } else {
+                    // Manhattan "circle" -> diamond approximation
+                    ctx.moveTo(queryPoint.x, queryPoint.y - maxDist);
+                    ctx.lineTo(queryPoint.x + maxDist, queryPoint.y);
+                    ctx.lineTo(queryPoint.x, queryPoint.y + maxDist);
+                    ctx.lineTo(queryPoint.x - maxDist, queryPoint.y);
+                    ctx.closePath();
+                }
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+        }
+    }
+
+    // ===== Confusion matrix for classification =====
+    function updateConfusionMatrix() {
+        if (mode !== "classification" || points.length === 0) {
+            cmatrixBox.innerHTML = "<em class='small-text'>Load a classification preset to see confusion matrix and accuracy.</em>";
+            return;
+        }
+
+        // labels present
+        const labels = Array.from(new Set(points.map(p => p.label))).sort();
+        if (labels.length === 0) {
+            cmatrixBox.innerHTML = "<em class='small-text'>No labeled points.</em>";
+            return;
+        }
+
+        const labelToIndex = {};
+        labels.forEach((lab, i) => labelToIndex[lab] = i);
+
+        const n = labels.length;
+        const matrix = Array(n).fill(null).map(() => Array(n).fill(0));
+
+        let correct = 0;
+        let total = 0;
+
+        // leave-one-out KNN
+        for (let i = 0; i < points.length; i++) {
+            const p = points[i];
+            // compute distances to others
+            const dists = [];
+            for (let j = 0; j < points.length; j++) {
+                if (i === j) continue;
+                const pj = points[j];
+                const distVal = metric === "manhattan"
+                    ? Math.abs(p.x - pj.x) + Math.abs(p.y - pj.y)
+                    : Math.hypot(p.x - pj.x, p.y - pj.y);
+                dists.push({ index: j, dist: distVal });
+            }
+            if (dists.length === 0) continue;
+            dists.sort((a, b) => a.dist - b.dist);
+            const kEff = Math.min(K, dists.length);
+            const nn = dists.slice(0, kEff);
+            const counts = {};
+            nn.forEach(nbr => {
+                const lab = points[nbr.index].label;
+                counts[lab] = (counts[lab] || 0) + 1;
+            });
+            let bestLab = null;
+            let bestCount = -1;
+            Object.keys(counts).forEach(lab => {
+                if (counts[lab] > bestCount) {
+                    bestCount = counts[lab];
+                    bestLab = lab;
+                }
+            });
+            const trueIdx = labelToIndex[p.label];
+            const predIdx = labelToIndex[bestLab];
+            matrix[trueIdx][predIdx] += 1;
+
+            if (bestLab === p.label) correct++;
+            total++;
+        }
+
+        const acc = total > 0 ? (correct / total) : 0;
+
+        // render table
+        let html = "";
+        html += "<div class='small-text'>Accuracy: <strong>" + (acc * 100).toFixed(1) + "%</strong></div>";
+        html += "<table>";
+        html += "<tr><th>True \\ Pred</th>";
+        labels.forEach(l => { html += "<th>" + l + "</th>"; });
+        html += "</tr>";
+        for (let i = 0; i < n; i++) {
+            html += "<tr><th>" + labels[i] + "</th>";
+            for (let j = 0; j < n; j++) {
+                const val = matrix[i][j];
+                const cls = (i === j) ? "diag" : "";
+                html += "<td class='" + cls + "'>" + val + "</td>";
+            }
+            html += "</tr>";
+        }
+        html += "</table>";
+        cmatrixBox.innerHTML = html;
+    }
+
+    // ===== Mouse events =====
+    function defaultCanvasHandler(evt) {
+        if (evt.type === "contextmenu") {
+            evt.preventDefault();
+            const pos = getMousePos(evt);
+            removeNearestPoint(pos.x, pos.y);
+            return;
+        }
+        // Left click: add training point
+        const pos = getMousePos(evt);
+        addPoint(pos.x, pos.y);
+    }
+
+    function handleQueryPlacement(evt) {
+        evt.preventDefault();
+
+        if (!placingQuery) return;
+
+        const pos = getMousePos(evt);
+
+        // SET the query point exactly once
+        queryPoint = { x: pos.x, y: pos.y };
+        placingQuery = false; // FIX: prevent extra placements
+
+        // After placing, restore default handler
+        setCanvasHandler(defaultCanvasHandler);
+
+        computeNeighborsAndPrediction();
+        updateNeighborTable();
+        setStatus("query", "Query placed");
+        draw();
+    }
+
+    // Set initial handler
+    setCanvasHandler(defaultCanvasHandler);
+
+    // ===== UI event handlers =====
+    modeClassBtn.addEventListener("click", () => {
+        mode = "classification";
+        modeClassBtn.classList.add("active");
+        modeRegBtn.classList.remove("active");
+        classControls.style.display = "";
+        regControls.style.display = "none";
+        resetInteractionState();
+        setStatus(points.length > 0 ? "ready" : "idle",
+            points.length > 0 ? "Ready (set query point)" : "Idle (add training points)");
+        updateNeighborTable();
+        updateConfusionMatrix();
+        draw();
+    });
+
+    modeRegBtn.addEventListener("click", () => {
+        mode = "regression";
+        modeRegBtn.classList.add("active");
+        modeClassBtn.classList.remove("active");
+        classControls.style.display = "none";
+        regControls.style.display = "";
+        resetInteractionState();
+        setStatus(points.length > 0 ? "ready" : "idle",
+            points.length > 0 ? "Ready (set query point)" : "Idle (add training points)");
+        cmatrixBox.innerHTML = "<em class='small-text'>Confusion matrix only applies to classification datasets.</em>";
+        updateNeighborTable();
+        draw();
+    });
+
+    kSelect.addEventListener("change", () => {
+        recompute();
+    });
+
+    metricSelect.addEventListener("change", () => {
+        recompute();
+    });
+
+    placeQueryBtn.addEventListener("click", () => {
+        placingQuery = true;
+        queryPoint = null;
+        neighbors = [];
+        prediction = null;
+
+        // Attach query handler ONLY
+        setCanvasHandler(handleQueryPlacement);
+
+        setStatus("query", "Click on the canvas to place query point");
+    });
+
+    clearQueryBtn.addEventListener("click", () => {
+        resetInteractionState();
+        setStatus(points.length > 0 ? "ready" : "idle",
+            points.length > 0 ? "Ready (set query point)" : "Idle (add training points)");
+        updateNeighborTable();
+        draw();
+    });
+
+    resetBtn.addEventListener("click", () => {
+        points = [];
+        resetInteractionState();
+        currentPresetType = "none";
+        cmatrixBox.innerHTML = "<em class='small-text'>Load a classification preset to see confusion matrix and accuracy.</em>";
+        setStatus("idle", "Idle (add training points)");
+        draw();
+    });
+
+    // ===== Preset datasets =====
+    function loadClassificationPreset1() {
+        mode = "classification";
+        modeClassBtn.click(); // ensures UI updates
+        points = [];
+        const w = canvas.width || 600;
+        const h = canvas.height || 400;
+
+        function blob(cx, cy, n, spread, label) {
+            for (let i = 0; i < n; i++) {
+                const ang = Math.random() * Math.PI * 2;
+                const r = Math.random() * spread;
+                points.push({
+                    x: cx + Math.cos(ang) * r,
+                    y: cy + Math.sin(ang) * r,
+                    label,
+                    mode: "classification"
+                });
+            }
+        }
+        blob(w * 0.35, h * 0.5, 50, 55, "A");
+        blob(w * 0.65, h * 0.5, 50, 55, "B");
+
+        currentPresetType = "cls1";
+        queryPoint = null;
+        neighbors = [];
+        prediction = null;
+        recompute();
+    }
+
+    function loadClassificationPreset2() {
+        mode = "classification";
+        modeClassBtn.click();
+        points = [];
+        const w = canvas.width || 600;
+        const h = canvas.height || 400;
+
+        function blob(cx, cy, n, spread, label) {
+            for (let i = 0; i < n; i++) {
+                const ang = Math.random() * Math.PI * 2;
+                const r = Math.random() * spread;
+                points.push({
+                    x: cx + Math.cos(ang) * r,
+                    y: cy + Math.sin(ang) * r,
+                    label,
+                    mode: "classification"
+                });
+            }
+        }
+        blob(w * 0.3, h * 0.35, 40, 45, "A");
+        blob(w * 0.7, h * 0.35, 40, 45, "B");
+        blob(w * 0.5, h * 0.7, 40, 45, "C");
+
+        currentPresetType = "cls2";
+        queryPoint = null;
+        neighbors = [];
+        prediction = null;
+        recompute();
+    }
+
+    function loadRegressionPreset() {
+        mode = "regression";
+        modeRegBtn.click();
+        points = [];
+        const w = canvas.width || 600;
+        const h = canvas.height || 400;
+
+        // noisy line: yValue is mapped to numeric range
+        for (let i = 0; i < 80; i++) {
+            const x = (w * 0.1) + (w * 0.8) * (i / 79);
+            const baseY = h * 0.2 + (h * 0.6) * (i / 79);
+            const y = baseY + (Math.random() - 0.5) * 40;
+            const value = (i / 79) * 10 + (Math.random() - 0.5); // from ~0 to ~10
+            points.push({
+                x,
+                y,
+                value,
+                mode: "regression"
+            });
+        }
+
+        currentPresetType = "reg";
+        queryPoint = null;
+        neighbors = [];
+        prediction = null;
+        recompute();
+    }
+
+    function loadClassificationPreset3() {
+        mode = "classification";
+        modeClassBtn.click();
+        points = [];
+        const w = canvas.width || 600;
+        const h = canvas.height || 400;
+
+        function blob(cx, cy, n, spread, label) {
+            for (let i = 0; i < n; i++) {
+                const ang = Math.random() * Math.PI * 2;
+                const r = Math.random() * spread;
+                points.push({
+                    x: cx + Math.cos(ang) * r,
+                    y: cy + Math.sin(ang) * r,
+                    label,
+                    mode: "classification"
+                });
+            }
+        }
+        // Overlapping classes - good for testing KNN sensitivity to K
+        blob(w * 0.4, h * 0.5, 40, 65, "A");
+        blob(w * 0.6, h * 0.5, 40, 65, "B");
+
+        currentPresetType = "cls3";
+        queryPoint = null;
+        neighbors = [];
+        prediction = null;
+        recompute();
+    }
+
+    function loadClassificationPreset4() {
+        mode = "classification";
+        modeClassBtn.click();
+        points = [];
+        const w = canvas.width || 600;
+        const h = canvas.height || 400;
+        const cx = w * 0.5;
+        const cy = h * 0.5;
+
+        // Concentric circles - tests how well KNN handles complex boundaries
+        const radii = [80, 150];
+        const labels = ["A", "B", "C"];
+        const pointsPerCircle = 35;
+
+        for (let circle = 0; circle < radii.length; circle++) {
+            const r = radii[circle];
+            const label = labels[circle];
+            for (let i = 0; i < pointsPerCircle; i++) {
+                const ang = (i / pointsPerCircle) * Math.PI * 2 + (Math.random() - 0.5) * 0.3;
+                const noise = (Math.random() - 0.5) * 15;
+                points.push({
+                    x: cx + Math.cos(ang) * (r + noise),
+                    y: cy + Math.sin(ang) * (r + noise),
+                    label,
+                    mode: "classification"
+                });
+            }
+        }
+
+        currentPresetType = "cls4";
+        queryPoint = null;
+        neighbors = [];
+        prediction = null;
+        recompute();
+    }
+
+    function loadRegressionPreset2() {
+        mode = "regression";
+        modeRegBtn.click();
+        points = [];
+        const w = canvas.width || 600;
+        const h = canvas.height || 400;
+
+        // Sine wave - tests KNN on non-linear regression
+        for (let i = 0; i < 90; i++) {
+            const t = (i / 89) * Math.PI * 4; // 2 full sine waves
+            const x = (w * 0.1) + (w * 0.8) * (i / 89);
+            const baseY = h * 0.5 + Math.sin(t) * (h * 0.25);
+            const y = baseY + (Math.random() - 0.5) * 35;
+            const value = Math.sin(t) * 5 + 5 + (Math.random() - 0.5) * 0.5; // 0 to 10 range
+            points.push({
+                x,
+                y,
+                value,
+                mode: "regression"
+            });
+        }
+
+        currentPresetType = "reg2";
+        queryPoint = null;
+        neighbors = [];
+        prediction = null;
+        recompute();
+    }
+
+    presetCls1Btn.addEventListener("click", loadClassificationPreset1);
+    presetCls2Btn.addEventListener("click", loadClassificationPreset2);
+    presetCls3Btn.addEventListener("click", loadClassificationPreset3);
+    presetCls4Btn.addEventListener("click", loadClassificationPreset4);
+    presetRegBtn.addEventListener("click", loadRegressionPreset);
+    presetReg2Btn.addEventListener("click", loadRegressionPreset2);
+
+    // ===== Initial state =====
+    setStatus("idle", "Idle (add training points)");
+    draw();
+})();
+</script>
+</body>
+</html>

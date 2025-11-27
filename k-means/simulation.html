@@ -1,0 +1,1067 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Interactive K-Means Simulation</title>
+
+<!-- Chart.js for the elbow plot -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+    :root {
+        --bg: #f5f5f7;
+        --panel: #ffffff;
+        --border: #d1d5db;
+        --text-main: #111827;
+        --text-muted: #6b7280;
+        --accent: #111827;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+        margin: 0;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: var(--bg);
+        color: var(--text-main);
+    }
+
+    header {
+        padding: 10px 16px;
+        background: #111827;
+        color: #f9fafb;
+    }
+
+    header h1 {
+        margin: 0;
+        font-size: 1.3rem;
+    }
+
+    header p {
+        margin: 2px 0 0;
+        font-size: 0.8rem;
+        opacity: 0.8;
+    }
+
+    .container {
+        display: grid;
+        grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr);
+        gap: 12px;
+        padding: 12px 16px 16px;
+    }
+
+    @media (max-width: 900px) {
+        .container {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    .panel {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 10px 12px;
+    }
+
+    .panel-title {
+        font-size: 0.9rem;
+        font-weight: 600;
+        margin-bottom: 6px;
+    }
+
+    .controls-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: center;
+        font-size: 0.85rem;
+        margin-bottom: 8px;
+    }
+
+    .controls-row label {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+    }
+
+    select,
+    input[type="number"] {
+        font-size: 0.85rem;
+        padding: 2px 6px;
+    }
+
+    button {
+        padding: 5px 10px;
+        font-size: 0.85rem;
+        border-radius: 4px;
+        border: 1px solid #9ca3af;
+        background: #e5e7eb;
+        cursor: pointer;
+    }
+
+    button.primary {
+        background: #111827;
+        color: #f9fafb;
+        border-color: #111827;
+    }
+
+    button.primary:hover {
+        background: #374151;
+    }
+
+    button:hover {
+        filter: brightness(0.97);
+    }
+
+    #canvasContainer {
+        margin-top: 6px;
+        border-radius: 6px;
+        border: 1px solid var(--border);
+        overflow: hidden;
+        background: #ffffff;
+        height: 460px; /* fixed, reliable for all browsers */
+    }
+
+    #scatterCanvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+    }
+
+    .info-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+        gap: 6px;
+        margin-top: 8px;
+    }
+
+    .info-card {
+        border-radius: 6px;
+        border: 1px solid var(--border);
+        padding: 6px 8px;
+        font-size: 0.8rem;
+    }
+
+    .info-label {
+        text-transform: uppercase;
+        font-size: 0.7rem;
+        color: var(--text-muted);
+        letter-spacing: 0.05em;
+    }
+
+    .info-value {
+        font-weight: 600;
+        margin-top: 2px;
+    }
+
+    .state-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .state-dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 999px;
+        background: #9ca3af;
+    }
+    .state-initializing { background: #60a5fa; }
+    .state-assigning   { background: #f97316; }
+    .state-updating    { background: #22c55e; }
+    .state-converged   { background: #a855f7; }
+
+    .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        font-size: 0.78rem;
+        margin-top: 6px;
+    }
+
+    .legend-item {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+    }
+
+    .legend-dot,
+    .legend-centroid,
+    .legend-changed {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+    }
+
+    .legend-centroid {
+        width: 12px;
+        height: 12px;
+        border-radius: 2px;
+        background: #111827;
+    }
+
+    .legend-changed {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        border: 2px dashed #111827;
+        box-sizing: border-box;
+        background: transparent;
+    }
+
+    .small-text {
+        font-size: 0.78rem;
+        color: var(--text-muted);
+        margin-top: 4px;
+    }
+
+    .preset-buttons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 4px;
+    }
+
+    .help-box {
+        margin-top: 8px;
+        padding: 6px 8px;
+        border-radius: 6px;
+        border: 1px solid #c7d2fe;
+        background: #eef2ff;
+        font-size: 0.78rem;
+    }
+</style>
+</head>
+
+<body>
+<header>
+    <h1>Interactive K-Means Simulation</h1>
+    <p>Click to add points, explore K-Means step by step, and view metrics like WCSS, silhouette, and elbow plot.</p>
+</header>
+
+<div class="container">
+    <!-- LEFT SIDE: Canvas + controls -->
+    <div class="panel">
+        <div class="panel-title">Simulation Controls</div>
+        <div class="controls-row">
+            <label>
+                K:
+                <select id="kSelect">
+                    <option>2</option>
+                    <option>3</option>
+                    <option>4</option>
+                    <option>5</option>
+                    <option>6</option>
+                    <option>7</option>
+                    <option>8</option>
+                </select>
+            </label>
+
+            <label>
+                Init:
+                <select id="initSelect">
+                    <option value="random">Random</option>
+                    <option value="kmeans++">K-Means++</option>
+                    <option value="manual">Manual</option>
+                </select>
+            </label>
+
+            <button id="stepBtn" class="primary">Step</button>
+            <button id="runBtn" class="primary">Run</button>
+            <button id="resetBtn">Reset</button>
+        </div>
+
+        <div id="canvasContainer">
+            <canvas id="scatterCanvas"></canvas>
+        </div>
+
+        <div class="legend">
+            <div class="legend-item">
+                <div class="legend-dot" style="background:#6b7280;"></div>
+                <span>Unassigned point</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-centroid"></div>
+                <span>Cluster centroid</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-changed"></div>
+                <span>Changed cluster (last iteration)</span>
+            </div>
+        </div>
+
+        <div class="info-grid">
+            <div class="info-card">
+                <div class="info-label">State</div>
+                <div class="info-value">
+                    <span class="state-pill">
+                        <span id="stateDot" class="state-dot state-initializing"></span>
+                        <span id="stateText">Initializing</span>
+                    </span>
+                </div>
+            </div>
+            <div class="info-card">
+                <div class="info-label">Iteration</div>
+                <div class="info-value" id="iterValue">0</div>
+            </div>
+            <div class="info-card">
+                <div class="info-label">WCSS</div>
+                <div class="info-value" id="wcssValue">–</div>
+            </div>
+            <div class="info-card">
+                <div class="info-label">Silhouette</div>
+                <div class="info-value" id="silValue">–</div>
+            </div>
+            <div class="info-card">
+                <div class="info-label">Points</div>
+                <div class="info-value" id="pointsValue">0</div>
+            </div>
+        </div>
+
+        <div class="help-box" id="helpBox">
+            <strong>How to use:</strong><br />
+            • Left-click on the canvas to add data points.<br />
+            • Right-click on the canvas to remove the nearest point.<br />
+            • Choose K and an initialization method, then press <b>Step</b> to go one iteration at a time or <b>Run</b> to animate until convergence.<br />
+            • Manual init: first place all centroids by clicking on the canvas; after that, clicks add data points.
+        </div>
+    </div>
+
+    <!-- RIGHT SIDE: presets + elbow + notes -->
+    <div class="panel">
+        <div class="panel-title">Preset Datasets</div>
+        <div class="small-text">Load example datasets to quickly explore K-Means behavior.</div>
+        <div class="preset-buttons">
+            <button id="presetBlobsBtn">Blobs (3 clusters)</button>
+            <button id="presetMoonsBtn">Two Moons</button>
+            <button id="presetSeparatedBtn">Separated Clusters</button>
+        </div>
+
+        <div style="margin-top:12px;">
+            <div class="panel-title">Elbow Method (WCSS vs K)</div>
+            <div class="small-text">
+                Computed from the current dataset for K from 2 to 8 using internal K-Means runs.
+            </div>
+            <div style="height:260px; margin-top:6px;">
+                <canvas id="elbowCanvas"></canvas>
+            </div>
+        </div>
+
+        <div style="margin-top:12px;">
+            <div class="panel-title">Interpretation Notes</div>
+            <ul class="small-text">
+                <li>Watch how points change color when they move between clusters during the assignment step.</li>
+                <li>Centroids (squares) move during the update step toward the mean of their assigned points.</li>
+                <li>WCSS typically decreases as K increases; the "elbow" can suggest a good K.</li>
+                <li>Silhouette values close to 1 indicate well-separated clusters; values near 0 mean overlapping clusters.</li>
+            </ul>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    // ===== Canvas setup =====
+    const canvas = document.getElementById("scatterCanvas");
+    const ctx = canvas.getContext("2d");
+
+    function resizeCanvas() {
+        const box = document.getElementById("canvasContainer");
+        canvas.width = box.clientWidth;
+        canvas.height = box.clientHeight;
+        draw();
+    }
+    window.addEventListener("load", resizeCanvas);
+    window.addEventListener("resize", resizeCanvas);
+
+    // ===== UI elements =====
+    const kSelect = document.getElementById("kSelect");
+    const initSelect = document.getElementById("initSelect");
+    const stepBtn = document.getElementById("stepBtn");
+    const runBtn = document.getElementById("runBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const presetBlobsBtn = document.getElementById("presetBlobsBtn");
+    const presetMoonsBtn = document.getElementById("presetMoonsBtn");
+    const presetSeparatedBtn = document.getElementById("presetSeparatedBtn");
+
+    const stateDot = document.getElementById("stateDot");
+    const stateText = document.getElementById("stateText");
+    const iterValue = document.getElementById("iterValue");
+    const wcssValue = document.getElementById("wcssValue");
+    const silValue = document.getElementById("silValue");
+    const pointsValue = document.getElementById("pointsValue");
+    const helpBox = document.getElementById("helpBox");
+
+    // ===== Global state =====
+    const clusterColors = [
+        "#e41a1c", "#377eb8", "#4daf4a", "#984ea3",
+        "#ff7f00", "#a65628", "#f781bf", "#999999"
+    ];
+
+    let points = [];   // {x,y,cluster,changed}
+    let centroids = []; // {x,y}
+    let K = parseInt(kSelect.value, 10);
+
+    let algoState = "initializing"; // initializing | assigning | updating | converged
+    let iteration = 0;
+    let running = false;
+    let manualPlacingCentroids = false;
+    let lastChangedCount = 0;
+    let elbowChart = null;
+
+    // ===== Utility =====
+    function distanceSquared(a, b) {
+        const dx = a.x - b.x;
+        const dy = a.y - b.y;
+        return dx * dx + dy * dy;
+    }
+
+    function randomChoice(arr) {
+        return arr[Math.floor(Math.random() * arr.length)];
+    }
+
+    function setAlgoState(state) {
+        algoState = state;
+        stateText.textContent = state.charAt(0).toUpperCase() + state.slice(1);
+        stateDot.className = "state-dot state-" + state;
+    }
+
+    function reset(keepPoints = true) {
+        if (!keepPoints) {
+            points = [];
+        } else {
+            points.forEach(p => {
+                p.cluster = null;
+                p.changed = false;
+            });
+        }
+        centroids = [];
+        iteration = 0;
+        running = false;
+        runBtn.textContent = "Run";
+        lastChangedCount = 0;
+        manualPlacingCentroids = (initSelect.value === "manual");
+        setAlgoState("initializing");
+        updateMetrics();
+        draw();
+        computeAndUpdateElbow();
+    }
+
+    function updateMetrics() {
+        iterValue.textContent = iteration;
+        pointsValue.textContent = points.length;
+
+        if (points.length === 0 || centroids.length === 0) {
+            wcssValue.textContent = "–";
+            silValue.textContent = "–";
+            return;
+        }
+
+        const wcss = computeWCSS();
+        if (wcss != null) wcssValue.textContent = wcss.toFixed(1);
+
+        const sil = computeSilhouette();
+        silValue.textContent = (sil == null) ? "–" : sil.toFixed(3);
+    }
+
+    function ensureInitialized() {
+        if (centroids.length === K && !manualPlacingCentroids) return true;
+
+        if (initSelect.value === "random") {
+            if (points.length < K) {
+                if (!running && lastInitError !== "random") {
+                    alert("Need at least K points to initialize centroids.");
+                    lastInitError = "random";
+                }
+                return false;
+            }
+            lastInitError = "";
+            centroids = [];
+            const chosen = new Set();
+            while (centroids.length < K) {
+                const idx = Math.floor(Math.random() * points.length);
+                if (!chosen.has(idx)) {
+                    chosen.add(idx);
+                    centroids.push({ x: points[idx].x, y: points[idx].y });
+                }
+            }
+            points.forEach(p => { p.cluster = null; p.changed = false; });
+            manualPlacingCentroids = false;
+            setAlgoState("assigning");
+            return true;
+        }
+
+        if (initSelect.value === "kmeans++") {
+            if (points.length < K) {
+                if (!running && lastInitError !== "kmeans++") {
+                    alert("Need at least K points to initialize centroids.");
+                    lastInitError = "kmeans++";
+                }
+                return false;
+            }
+            lastInitError = "";
+            centroids = [];
+            centroids.push({ x: randomChoice(points).x, y: randomChoice(points).y });
+            while (centroids.length < K) {
+                const distances = points.map(p => {
+                    let minD2 = Infinity;
+                    centroids.forEach(c => {
+                        const d2 = distanceSquared(p, c);
+                        if (d2 < minD2) minD2 = d2;
+                    });
+                    return minD2;
+                });
+
+                const sum = distances.reduce((a, b) => a + b, 0);
+                const r = Math.random() * sum;
+                let acc = 0;
+                let chosenIdx = 0;
+                for (let i = 0; i < distances.length; i++) {
+                    acc += distances[i];
+                    if (r <= acc) { chosenIdx = i; break; }
+                }
+                centroids.push({ x: points[chosenIdx].x, y: points[chosenIdx].y });
+            }
+            points.forEach(p => { p.cluster = null; p.changed = false; });
+            manualPlacingCentroids = false;
+            setAlgoState("assigning");
+            return true;
+        }
+
+        if (initSelect.value === "manual") {
+            if (centroids.length < K) {
+                if (!running && lastInitError !== "manual") {
+                    alert("Manual init: click on the canvas to place " + K + " centroids first.");
+                    lastInitError = "manual";
+                }
+                return false;
+            }
+            lastInitError = "";
+            manualPlacingCentroids = false;
+            points.forEach(p => { p.cluster = null; p.changed = false; });
+            setAlgoState("assigning");
+            return true;
+        }
+        return false;
+    }
+
+    // ===== Algorithm Steps =====
+    function assignPoints() {
+        if (centroids.length === 0) return;
+        lastChangedCount = 0;
+        points.forEach(p => {
+            let bestCluster = null;
+            let bestDist = Infinity;
+            centroids.forEach((c, idx) => {
+                const d2 = distanceSquared(p, c);
+                if (d2 < bestDist) {
+                    bestDist = d2;
+                    bestCluster = idx;
+                }
+            });
+            const old = p.cluster;
+            p.cluster = bestCluster;
+            p.changed = (old !== null && old !== bestCluster);
+            if (p.changed) lastChangedCount += 1;
+        });
+    }
+
+    function updateCentroids() {
+        const sums = Array(K).fill(null).map(() => ({ x: 0, y: 0, count: 0 }));
+        points.forEach(p => {
+            if (p.cluster == null) return;
+            const s = sums[p.cluster];
+            s.x += p.x;
+            s.y += p.y;
+            s.count += 1;
+        });
+
+        let moved = false;
+        for (let k = 0; k < K; k++) {
+            const s = sums[k];
+            if (s.count === 0) continue;
+            const newX = s.x / s.count;
+            const newY = s.y / s.count;
+            const dx = newX - centroids[k].x;
+            const dy = newY - centroids[k].y;
+            if (dx * dx + dy * dy > 1e-4) {
+                moved = true;
+                centroids[k].x = newX;
+                centroids[k].y = newY;
+            }
+        }
+        return moved;
+    }
+
+    function computeWCSS() {
+        if (centroids.length === 0) return null;
+        let total = 0;
+        points.forEach(p => {
+            if (p.cluster == null) return;
+            const c = centroids[p.cluster];
+            total += distanceSquared(p, c);
+        });
+        return total;
+    }
+
+    function computeSilhouette() {
+        if (points.length < 2 || centroids.length < 2) return null;
+        const n = points.length;
+        const dist = Array(n).fill(null).map(() => Array(n).fill(0));
+
+        for (let i = 0; i < n; i++) {
+            for (let j = i + 1; j < n; j++) {
+                const d = Math.sqrt(distanceSquared(points[i], points[j]));
+                dist[i][j] = d;
+                dist[j][i] = d;
+            }
+        }
+
+        let sumS = 0;
+        let count = 0;
+        for (let i = 0; i < n; i++) {
+            const ci = points[i].cluster;
+            if (ci == null) continue;
+
+            // a(i)
+            let aSum = 0, aCnt = 0;
+            for (let j = 0; j < n; j++) {
+                if (i === j) continue;
+                if (points[j].cluster === ci) {
+                    aSum += dist[i][j];
+                    aCnt += 1;
+                }
+            }
+            const a = (aCnt > 0) ? aSum / aCnt : 0;
+
+            // b(i)
+            const clusterSet = new Set(points.map(p => p.cluster).filter(c => c != null));
+            let b = Infinity;
+            clusterSet.forEach(cj => {
+                if (cj === ci) return;
+                let s = 0, c = 0;
+                for (let j = 0; j < n; j++) {
+                    if (points[j].cluster === cj) {
+                        s += dist[i][j];
+                        c += 1;
+                    }
+                }
+                if (c > 0) {
+                    const avg = s / c;
+                    if (avg < b) b = avg;
+                }
+            });
+            if (!isFinite(b)) continue;
+
+            const maxab = Math.max(a, b);
+            const s = (maxab === 0) ? 0 : (b - a) / maxab;
+            sumS += s;
+            count += 1;
+        }
+        if (count === 0) return null;
+        return sumS / count;
+    }
+
+    let lastInitError = "";
+    function stepOnce(skipAlert = false) {
+        if (points.length === 0) {
+            if (!skipAlert) {
+                alert("Add some points first.");
+                running = false;
+                runBtn.textContent = "Run";
+            }
+            return false;
+        }
+        if (!ensureInitialized()) {
+            updateMetrics();
+            draw();
+            running = false;
+            runBtn.textContent = "Run";
+            return false;
+        }
+
+        if (algoState === "converged") {
+            updateMetrics();
+            draw();
+            return false;
+        }
+
+        if (algoState === "assigning") {
+            assignPoints();
+            setAlgoState("updating");
+        } else if (algoState === "updating") {
+            const moved = updateCentroids();
+            iteration += 1;
+            if (lastChangedCount === 0 && !moved) {
+                setAlgoState("converged");
+            } else {
+                setAlgoState("assigning");
+            }
+            updateMetrics();
+        }
+        draw();
+        return true;
+    }
+
+    function runLoop() {
+        if (!running) return;
+        if (algoState === "converged") {
+            running = false;
+            runBtn.textContent = "Run";
+            return;
+        }
+        const success = stepOnce(true);
+        if (!success) {
+            running = false;
+            runBtn.textContent = "Run";
+            return;
+        }
+        setTimeout(runLoop, 600);
+    }
+
+    // ===== Drawing =====
+    function draw() {
+        if (!ctx) return;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Optional light grid
+        ctx.strokeStyle = "#e5e7eb";
+        ctx.lineWidth = 1;
+        const step = 40;
+        for (let x = 0; x < canvas.width; x += step) {
+            ctx.beginPath();
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, canvas.height);
+            ctx.stroke();
+        }
+        for (let y = 0; y < canvas.height; y += step) {
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(canvas.width, y);
+            ctx.stroke();
+        }
+
+        // Draw points
+        points.forEach(p => {
+            const color = (p.cluster == null) ? "#6b7280" :
+                clusterColors[p.cluster % clusterColors.length];
+
+            const radius = p.changed ? 6 : 5;
+
+            if (p.changed) {
+                ctx.beginPath();
+                ctx.setLineDash([4, 3]);
+                ctx.strokeStyle = "#111827";
+                ctx.lineWidth = 1.5;
+                ctx.arc(p.x, p.y, radius + 3, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+
+            ctx.beginPath();
+            ctx.fillStyle = color;
+            ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = 1;
+            ctx.stroke();
+        });
+
+        // Draw centroids
+        centroids.forEach((c, idx) => {
+            ctx.save();
+            ctx.translate(c.x, c.y);
+            const size = 8;
+            ctx.beginPath();
+            ctx.fillStyle = clusterColors[idx % clusterColors.length];
+            ctx.strokeStyle = "#111827";
+            ctx.lineWidth = 2;
+            ctx.rect(-size, -size, size * 2, size * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+        });
+    }
+
+    // ===== Elbow method =====
+    function runKMeansOffline(pointArr, Kval, maxIter = 12) {
+        if (pointArr.length === 0) return { wcss: 0 };
+
+        const cents = [];
+        const chosen = new Set();
+        while (cents.length < Kval) {
+            const idx = Math.floor(Math.random() * pointArr.length);
+            if (!chosen.has(idx)) {
+                chosen.add(idx);
+                cents.push({ x: pointArr[idx].x, y: pointArr[idx].y });
+            }
+        }
+
+        const assign = new Array(pointArr.length).fill(null);
+        for (let iter = 0; iter < maxIter; iter++) {
+            let changed = 0;
+            for (let i = 0; i < pointArr.length; i++) {
+                let best = 0, bestDist = Infinity;
+                for (let k = 0; k < Kval; k++) {
+                    const d2 = distanceSquared(pointArr[i], cents[k]);
+                    if (d2 < bestDist) {
+                        bestDist = d2;
+                        best = k;
+                    }
+                }
+                if (assign[i] !== best) changed++;
+                assign[i] = best;
+            }
+
+            const sums = Array(Kval).fill(null).map(() => ({ x: 0, y: 0, count: 0 }));
+            for (let i = 0; i < pointArr.length; i++) {
+                const a = assign[i];
+                sums[a].x += pointArr[i].x;
+                sums[a].y += pointArr[i].y;
+                sums[a].count += 1;
+            }
+            for (let k = 0; k < Kval; k++) {
+                const s = sums[k];
+                if (s.count > 0) {
+                    cents[k].x = s.x / s.count;
+                    cents[k].y = s.y / s.count;
+                }
+            }
+            if (changed === 0) break;
+        }
+
+        let wcss = 0;
+        for (let i = 0; i < pointArr.length; i++) {
+            const c = cents[assign[i]];
+            wcss += distanceSquared(pointArr[i], c);
+        }
+        return { wcss };
+    }
+
+    function computeAndUpdateElbow() {
+        if (points.length < 2) {
+            if (elbowChart) {
+                elbowChart.data.labels = [];
+                elbowChart.data.datasets[0].data = [];
+                elbowChart.update();
+            }
+            return;
+        }
+
+        const minK = 2;
+        const maxK = 8;
+        const labels = [];
+        const data = [];
+
+        for (let k = minK; k <= maxK; k++) {
+            if (k > points.length) break;
+            const { wcss } = runKMeansOffline(points, k, 10);
+            labels.push(k);
+            data.push(wcss);
+        }
+
+        const ctxElbow = document.getElementById("elbowCanvas").getContext("2d");
+        if (!elbowChart) {
+            elbowChart = new Chart(ctxElbow, {
+                type: "line",
+                data: {
+                    labels,
+                    datasets: [{
+                        label: "WCSS",
+                        data,
+                        fill: false,
+                        tension: 0.25,
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false }
+                    },
+                    scales: {
+                        x: {
+                            title: { display: true, text: "K" },
+                            ticks: { precision: 0 }
+                        },
+                        y: {
+                            title: { display: true, text: "WCSS" },
+                            beginAtZero: true
+                        }
+                    }
+                }
+            });
+        } else {
+            elbowChart.data.labels = labels;
+            elbowChart.data.datasets[0].data = data;
+            elbowChart.update();
+        }
+    }
+
+    // ===== Mouse interaction =====
+    function getMousePos(evt) {
+        const rect = canvas.getBoundingClientRect();
+        return { x: evt.clientX - rect.left, y: evt.clientY - rect.top };
+    }
+
+    canvas.addEventListener("click", evt => {
+        const pos = getMousePos(evt);
+        if (initSelect.value === "manual" && manualPlacingCentroids && centroids.length < K) {
+            centroids.push({ x: pos.x, y: pos.y });
+            if (centroids.length === K) {
+                manualPlacingCentroids = false;
+                setAlgoState("assigning");
+            }
+        } else {
+            points.push({ x: pos.x, y: pos.y, cluster: null, changed: false });
+        }
+        iteration = 0;
+        points.forEach(p => { p.cluster = null; p.changed = false; });
+        if (centroids.length === 0) setAlgoState("initializing");
+        updateMetrics();
+        draw();
+        computeAndUpdateElbow();
+    });
+
+    canvas.addEventListener("contextmenu", evt => {
+        evt.preventDefault();
+        if (points.length === 0) return;
+
+        const pos = getMousePos(evt);
+        let bestIdx = -1;
+        let bestD2 = Infinity;
+        const threshold = 10 * 10;
+
+        for (let i = 0; i < points.length; i++) {
+            const d2 = distanceSquared(pos, points[i]);
+            if (d2 < bestD2) {
+                bestD2 = d2;
+                bestIdx = i;
+            }
+        }
+        if (bestIdx !== -1 && bestD2 <= threshold) {
+            points.splice(bestIdx, 1);
+        }
+
+        iteration = 0;
+        centroids = [];
+        points.forEach(p => { p.cluster = null; p.changed = false; });
+        setAlgoState("initializing");
+        updateMetrics();
+        draw();
+        computeAndUpdateElbow();
+    });
+
+    // ===== UI handlers =====
+    kSelect.addEventListener("change", () => {
+        K = parseInt(kSelect.value, 10);
+        reset(true);
+    });
+
+    initSelect.addEventListener("change", () => {
+        manualPlacingCentroids = (initSelect.value === "manual");
+        reset(true);
+    });
+
+    stepBtn.addEventListener("click", () => {
+        running = false;
+        runBtn.textContent = "Run";
+        stepOnce();
+    });
+
+    runBtn.addEventListener("click", () => {
+        running = !running;
+        runBtn.textContent = running ? "Pause" : "Run";
+        if (running) runLoop();
+    });
+
+    resetBtn.addEventListener("click", () => {
+        reset(false);
+    });
+
+    // ===== Preset datasets =====
+    function loadBlobs() {
+        points = [];
+        const w = canvas.width || 600;
+        const h = canvas.height || 400;
+
+        function blob(cx, cy, n, spread) {
+            for (let i = 0; i < n; i++) {
+                const ang = Math.random() * Math.PI * 2;
+                const r = Math.random() * spread;
+                points.push({
+                    x: cx + Math.cos(ang) * r,
+                    y: cy + Math.sin(ang) * r,
+                    cluster: null,
+                    changed: false
+                });
+            }
+        }
+        blob(w * 0.3, h * 0.3, 35, 40);
+        blob(w * 0.7, h * 0.4, 35, 40);
+        blob(w * 0.5, h * 0.75, 40, 50);
+
+        reset(true);
+        computeAndUpdateElbow();
+    }
+
+    function loadMoons() {
+        points = [];
+        const w = canvas.width || 600;
+        const h = canvas.height || 400;
+        const cx = w * 0.5;
+        const cy = h * 0.5;
+        const r = Math.min(w, h) * 0.25;
+
+        for (let i = 0; i < 80; i++) {
+            const angle = Math.PI + (Math.random() - 0.5) * 0.7;
+            const rr = r + (Math.random() - 0.5) * 10;
+            points.push({
+                x: cx + Math.cos(angle) * rr - 60,
+                y: cy + Math.sin(angle) * rr,
+                cluster: null, changed: false
+            });
+        }
+        for (let i = 0; i < 80; i++) {
+            const angle = 0 + (Math.random() - 0.5) * 0.7;
+            const rr = r + (Math.random() - 0.5) * 10;
+            points.push({
+                x: cx + Math.cos(angle) * rr + 60,
+                y: cy + Math.sin(angle) * rr + 30,
+                cluster: null, changed: false
+            });
+        }
+        reset(true);
+        computeAndUpdateElbow();
+    }
+
+    function loadSeparated() {
+        points = [];
+        const w = canvas.width || 600;
+        const h = canvas.height || 400;
+
+        for (let i = 0; i < 60; i++) {
+            const side = (i < 30) ? 0.25 : 0.75;
+            const jitterX = (Math.random() - 0.5) * 80;
+            const jitterY = (Math.random() - 0.5) * 140;
+            points.push({
+                x: w * side + jitterX,
+                y: h * 0.5 + jitterY,
+                cluster: null, changed: false
+            });
+        }
+        reset(true);
+        computeAndUpdateElbow();
+    }
+
+    presetBlobsBtn.addEventListener("click", loadBlobs);
+    presetMoonsBtn.addEventListener("click", loadMoons);
+    presetSeparatedBtn.addEventListener("click", loadSeparated);
+
+    // ===== Initial state =====
+    reset(true);
+})();
+</script>
+
+</body>
+</html>

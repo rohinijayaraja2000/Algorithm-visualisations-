@@ -1,0 +1,1085 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Interactive Neural Network Simulator</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+    :root {
+        --bg: #f5f5f7;
+        --panel: #ffffff;
+        --border: #d1d5db;
+        --text-main: #111827;
+        --text-muted: #6b7280;
+        --accent: #111827;
+    }
+    * { box-sizing: border-box; }
+    body {
+        margin: 0;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: var(--bg);
+        color: var(--text-main);
+    }
+    header {
+        padding: 10px 16px;
+        background: #111827;
+        color: #f9fafb;
+    }
+    header h1 {
+        margin: 0;
+        font-size: 1.25rem;
+    }
+    header p {
+        margin: 2px 0 0;
+        font-size: 0.8rem;
+        opacity: 0.85;
+    }
+    .layout {
+        display: grid;
+        grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr);
+        gap: 12px;
+        padding: 12px 16px 16px;
+    }
+    @media (max-width: 960px) {
+        .layout {
+            grid-template-columns: 1fr;
+        }
+    }
+    .panel {
+        background: var(--panel);
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        padding: 10px 12px;
+    }
+    .panel-title {
+        font-size: 0.9rem;
+        font-weight: 600;
+        margin-bottom: 6px;
+    }
+    .controls-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 12px;
+        align-items: center;
+        font-size: 0.85rem;
+        margin-bottom: 6px;
+    }
+    .controls-row label {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+    }
+    select, input[type="number"], input[type="text"] {
+        padding: 2px 6px;
+        font-size: 0.85rem;
+    }
+    button {
+        padding: 5px 10px;
+        font-size: 0.85rem;
+        border-radius: 4px;
+        border: 1px solid #9ca3af;
+        background: #e5e7eb;
+        cursor: pointer;
+    }
+    button.primary {
+        background: #111827;
+        color: #f9fafb;
+        border-color: #111827;
+    }
+    button.primary:hover { background: #374151; }
+    button:hover { filter: brightness(0.98); }
+
+    .mode-toggle {
+        display: inline-flex;
+        border-radius: 6px;
+        border: 1px solid #9ca3af;
+        overflow: hidden;
+    }
+    .mode-btn {
+        border: none;
+        background: #e5e7eb;
+        padding: 4px 10px;
+        font-size: 0.8rem;
+        cursor: pointer;
+    }
+    .mode-btn.active {
+        background: #111827;
+        color: #f9fafb;
+    }
+
+    #netCanvas {
+        width: 100%;
+        height: 260px;
+        border-radius: 6px;
+        border: 1px solid var(--border);
+        background: #ffffff;
+        display: block;
+    }
+    #dataCanvas {
+        width: 100%;
+        height: 260px;
+        border-radius: 6px;
+        border: 1px solid var(--border);
+        background: #ffffff;
+        display: block;
+    }
+
+    .info-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+        gap: 6px;
+        margin-top: 8px;
+    }
+    .info-card {
+        border-radius: 6px;
+        border: 1px solid var(--border);
+        padding: 6px 8px;
+        font-size: 0.8rem;
+    }
+    .info-label {
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        font-size: 0.7rem;
+        color: var(--text-muted);
+    }
+    .info-value {
+        margin-top: 2px;
+        font-weight: 600;
+    }
+
+    .small-text {
+        font-size: 0.78rem;
+        color: var(--text-muted);
+        margin-top: 4px;
+    }
+
+    .help-box {
+        margin-top: 6px;
+        padding: 6px 8px;
+        border-radius: 6px;
+        border: 1px solid #c7d2fe;
+        background: #eef2ff;
+        font-size: 0.78rem;
+    }
+
+    .state-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+    }
+    .state-dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 999px;
+        background: #9ca3af;
+    }
+    .state-idle { background: #9ca3af; }
+    .state-train { background: #22c55e; }
+    .state-forward { background: #60a5fa; }
+    .state-backward { background: #f97316; }
+
+    .input-pred-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
+        gap: 4px;
+        margin-top: 4px;
+        font-size: 0.8rem;
+    }
+
+    .code-like {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+        font-size: 0.78rem;
+    }
+
+    #lossChartContainer {
+        height: 220px;
+        margin-top: 6px;
+    }
+</style>
+</head>
+<body>
+<header>
+    <h1>Interactive Neural Network Simulator</h1>
+    <p>Visually explore a feed-forward neural network: architecture, training, decision boundaries, and predictions.</p>
+</header>
+
+<div class="layout">
+    <!-- LEFT: Network, training, data view -->
+    <div class="panel">
+        <div class="panel-title">Network Architecture & Training</div>
+
+        <div class="controls-row">
+            <span>Mode:</span>
+            <div class="mode-toggle">
+                <button id="modeClsBtn" class="mode-btn active">Classification</button>
+                <button id="modeRegBtn" class="mode-btn">Regression</button>
+            </div>
+
+            <label>
+                Hidden layers:
+                <input type="number" id="hiddenLayersInput" min="1" max="3" value="2" style="width:48px;">
+            </label>
+            <label>
+                Neurons/layer:
+                <input type="number" id="neuronsPerLayerInput" min="2" max="10" value="4" style="width:56px;">
+            </label>
+            <label>
+                Activation:
+                <select id="activationSelect">
+                    <option value="relu">ReLU</option>
+                    <option value="sigmoid">Sigmoid</option>
+                    <option value="tanh">Tanh</option>
+                </select>
+            </label>
+            <button id="applyArchBtn">Apply</button>
+        </div>
+
+        <canvas id="netCanvas"></canvas>
+
+        <div class="controls-row" style="margin-top:6px;">
+            <label>
+                Learning rate:
+                <input type="number" id="lrInput" step="0.001" value="0.05" style="width:70px;">
+            </label>
+            <label>
+                Batch size:
+                <input type="number" id="batchInput" min="1" value="16" style="width:60px;">
+            </label>
+            <label>
+                Steps/Click:
+                <input type="number" id="stepsInput" min="1" value="20" style="width:60px;">
+            </label>
+            <button id="trainStepBtn" class="primary">Train (Steps)</button>
+            <button id="trainToggleBtn">Start Auto-Train</button>
+            <button id="resetWeightsBtn">Reset Weights</button>
+        </div>
+
+        <div class="info-grid">
+            <div class="info-card">
+                <div class="info-label">Status</div>
+                <div class="info-value">
+                    <span class="state-pill">
+                        <span id="stateDot" class="state-dot state-idle"></span>
+                        <span id="stateText">Idle</span>
+                    </span>
+                </div>
+            </div>
+            <div class="info-card">
+                <div class="info-label">Epoch (steps)</div>
+                <div class="info-value" id="epochValue">0</div>
+            </div>
+            <div class="info-card">
+                <div class="info-label">Loss</div>
+                <div class="info-value" id="lossValue">–</div>
+            </div>
+            <div class="info-card">
+                <div class="info-label">Accuracy (cls)</div>
+                <div class="info-value" id="accValue">–</div>
+            </div>
+        </div>
+
+        <div style="margin-top:8px;">
+            <div class="panel-title">Data & Decision View</div>
+            <canvas id="dataCanvas"></canvas>
+            <div class="small-text">
+                Classification: colored background shows decision regions, points are training samples (two classes).<br>
+                Regression: scatter points from the regression dataset and the learned curve approximation.
+            </div>
+        </div>
+    </div>
+
+    <!-- RIGHT: Metrics, prediction, help -->
+    <div class="panel">
+        <div class="panel-title">Loss Curve & Prediction</div>
+        <div id="lossChartContainer">
+            <canvas id="lossChart"></canvas>
+        </div>
+
+        <div style="margin-top:8px;">
+            <div class="panel-title">Interactive Prediction</div>
+            <div class="small-text">
+                Input values map to the same 2D space as the data:
+                <span class="code-like">x1</span> and <span class="code-like">x2</span>.
+                For regression, <span class="code-like">x1</span> is used (x-axis), <span class="code-like">x2</span> is ignored.
+            </div>
+            <div class="input-pred-grid">
+                <label>
+                    x1:
+                    <input type="number" id="predX1" value="0" step="0.1">
+                </label>
+                <label>
+                    x2:
+                    <input type="number" id="predX2" value="0" step="0.1">
+                </label>
+                <button id="predictBtn" class="primary">Predict</button>
+            </div>
+            <div class="info-grid" style="margin-top:6px;">
+                <div class="info-card">
+                    <div class="info-label">Prediction</div>
+                    <div class="info-value" id="predValue">–</div>
+                </div>
+                <div class="info-card">
+                    <div class="info-label">Output (raw)</div>
+                    <div class="info-value" id="predRawValue">–</div>
+                </div>
+            </div>
+            <div class="small-text">
+                Classification: prediction shows the most likely class and probabilities for each class.<br>
+                Regression: prediction shows the numeric output ŷ.
+            </div>
+        </div>
+
+        <div style="margin-top:10px;">
+            <div class="panel-title">Example Datasets</div>
+            <div class="controls-row">
+                <button id="clsDatasetBtn">Load Classification Dataset</button>
+                <button id="regDatasetBtn">Load Regression Dataset</button>
+            </div>
+            <div class="small-text">
+                • Classification: two non-linear clusters (learnable decision boundary).<br>
+                • Regression: noisy 1D curve y = sin(x) mapped onto the canvas.
+            </div>
+        </div>
+
+        <div style="margin-top:10px;">
+            <div class="panel-title">Learning Guide</div>
+            <div class="help-box">
+                <strong>Layers:</strong> The input layer receives features (x1, x2). Hidden layers transform them using weights, biases, and activation functions. The output layer produces either a number (regression) or class scores (classification).<br><br>
+                <strong>Activations:</strong>
+                <ul>
+                    <li><strong>ReLU</strong>: passes positive values, zeros out negatives. Good for deep networks.</li>
+                    <li><strong>Sigmoid</strong>: squashes values into (0, 1). Useful for probabilities.</li>
+                    <li><strong>Tanh</strong>: squashes into (-1, 1). Zero-centered version of sigmoid.</li>
+                </ul>
+                <strong>Forward propagation:</strong> inputs flow layer by layer to produce an output. Neuron colors in the diagram reflect their activation strength.<br><br>
+                <strong>Backpropagation:</strong> the network computes how wrong the prediction is (loss), then propagates error backwards to adjust the weights. During training, you'll see connection colors change between forward (blue-ish) and backward (orange-ish) phases.<br><br>
+                <strong>Overfitting:</strong> if you train too long on a small dataset, the network can memorize noise. Watch for loss going down but the decision boundary looking "too wiggly" or unrealistic.
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function() {
+    // ======== Basic setup ========
+    const netCanvas = document.getElementById("netCanvas");
+    const netCtx = netCanvas.getContext("2d");
+    const dataCanvas = document.getElementById("dataCanvas");
+    const dataCtx = dataCanvas.getContext("2d");
+
+    function resizeCanvases() {
+        netCanvas.width = netCanvas.clientWidth;
+        netCanvas.height = netCanvas.clientHeight;
+        dataCanvas.width = dataCanvas.clientWidth;
+        dataCanvas.height = dataCanvas.clientHeight;
+        drawNetwork();
+        drawDataView();
+    }
+    window.addEventListener("load", resizeCanvases);
+    window.addEventListener("resize", resizeCanvases);
+
+    // ======== UI elements ========
+    const modeClsBtn = document.getElementById("modeClsBtn");
+    const modeRegBtn = document.getElementById("modeRegBtn");
+    const hiddenLayersInput = document.getElementById("hiddenLayersInput");
+    const neuronsPerLayerInput = document.getElementById("neuronsPerLayerInput");
+    const activationSelect = document.getElementById("activationSelect");
+    const applyArchBtn = document.getElementById("applyArchBtn");
+    const lrInput = document.getElementById("lrInput");
+    const batchInput = document.getElementById("batchInput");
+    const stepsInput = document.getElementById("stepsInput");
+    const trainStepBtn = document.getElementById("trainStepBtn");
+    const trainToggleBtn = document.getElementById("trainToggleBtn");
+    const resetWeightsBtn = document.getElementById("resetWeightsBtn");
+    const stateDot = document.getElementById("stateDot");
+    const stateText = document.getElementById("stateText");
+    const epochValue = document.getElementById("epochValue");
+    const lossValue = document.getElementById("lossValue");
+    const accValue = document.getElementById("accValue");
+    const predX1 = document.getElementById("predX1");
+    const predX2 = document.getElementById("predX2");
+    const predValue = document.getElementById("predValue");
+    const predRawValue = document.getElementById("predRawValue");
+    const predictBtn = document.getElementById("predictBtn");
+    const clsDatasetBtn = document.getElementById("clsDatasetBtn");
+    const regDatasetBtn = document.getElementById("regDatasetBtn");
+
+    // ======== Chart.js loss chart ========
+    const lossCtx = document.getElementById("lossChart").getContext("2d");
+    const lossChart = new Chart(lossCtx, {
+        type: "line",
+        data: {
+            labels: [],
+            datasets: [{
+                label: "Loss",
+                data: [],
+                fill: false,
+                tension: 0.2
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+                x: { title: { display: true, text: "Step" } },
+                y: { title: { display: true, text: "Loss" }, beginAtZero: true }
+            }
+        }
+    });
+
+    // ======== Network model ========
+    let mode = "classification"; // or "regression"
+    let inputSize = 2;
+    let outputSize = 2; // 2-class classification by default
+    let hiddenLayers = 2;
+    let neuronsPerLayer = 4;
+    let activationName = "relu";
+
+    let weights = []; // [L] of matrices [out x in]
+    let biases = [];  // [L] of vectors [out]
+    let lastActivations = []; // per-layer neuron activations (for drawing)
+    let animPhase = "idle"; // "idle" | "forward" | "backward"
+
+    let trainStepCounter = 0;
+    let autoTrain = false;
+    let autoTrainTimer = null;
+
+    // Dataset
+    let dataX = []; // array of [x1,x2]
+    let dataY = []; // classification: 0/1; regression: float
+    let dataLoaded = false;
+
+    // ======== Utility: random, activations ========
+    function randn() {
+        // Simple normal approx using Box-Muller
+        let u = 0, v = 0;
+        while (u === 0) u = Math.random();
+        while (v === 0) v = Math.random();
+        return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+    }
+
+    function initNetwork() {
+        const layerSizes = [];
+        layerSizes.push(inputSize);
+        for (let i = 0; i < hiddenLayers; i++) {
+            layerSizes.push(neuronsPerLayer);
+        }
+        layerSizes.push(outputSize);
+
+        weights = [];
+        biases = [];
+        lastActivations = [];
+
+        for (let l = 1; l < layerSizes.length; l++) {
+            const inSize = layerSizes[l - 1];
+            const outSize = layerSizes[l];
+            const scale = Math.sqrt(2 / inSize);
+            const W = [];
+            const b = [];
+            for (let i = 0; i < outSize; i++) {
+                const row = [];
+                for (let j = 0; j < inSize; j++) {
+                    row.push(randn() * scale);
+                }
+                W.push(row);
+                b.push(0);
+            }
+            weights.push(W);
+            biases.push(b);
+            lastActivations.push(new Array(outSize).fill(0));
+        }
+    }
+
+    function setMode(newMode) {
+        mode = newMode;
+        if (mode === "classification") {
+            outputSize = 2; // two classes
+            accValue.textContent = "–";
+        } else {
+            outputSize = 1; // single numeric output
+            accValue.textContent = "N/A";
+        }
+        initNetwork();
+        resetTrainingState();
+        drawNetwork();
+        drawDataView();
+    }
+
+    function actFn(x) {
+        if (activationName === "relu") return Math.max(0, x);
+        if (activationName === "sigmoid") return 1 / (1 + Math.exp(-x));
+        if (activationName === "tanh") return Math.tanh(x);
+        return x;
+    }
+    function actDeriv(x) {
+        if (activationName === "relu") return x > 0 ? 1 : 0;
+        if (activationName === "sigmoid") {
+            const s = 1 / (1 + Math.exp(-x));
+            return s * (1 - s);
+        }
+        if (activationName === "tanh") {
+            const t = Math.tanh(x);
+            return 1 - t * t;
+        }
+        return 1;
+    }
+
+    function softmax(arr) {
+        const max = Math.max(...arr);
+        const exps = arr.map(v => Math.exp(v - max));
+        const sum = exps.reduce((a, b) => a + b, 0);
+        return exps.map(v => v / sum);
+    }
+
+    // ======== Forward / backward ========
+    function forwardSingle(xVec) {
+        const layerInputs = [];
+        const layerZs = [];
+        let a = xVec.slice();
+        layerInputs.push(a);
+
+        for (let l = 0; l < weights.length; l++) {
+            const W = weights[l];
+            const b = biases[l];
+            const z = [];
+            const aNext = [];
+            for (let i = 0; i < W.length; i++) {
+                let s = b[i];
+                for (let j = 0; j < W[i].length; j++) {
+                    s += W[i][j] * a[j];
+                }
+                z.push(s);
+            }
+            if (l === weights.length - 1) {
+                // output layer
+                if (mode === "classification") {
+                    const probs = softmax(z);
+                    for (let i = 0; i < probs.length; i++) {
+                        aNext.push(probs[i]);
+                    }
+                } else {
+                    for (let i = 0; i < z.length; i++) aNext.push(z[i]);
+                }
+            } else {
+                for (let i = 0; i < z.length; i++) {
+                    aNext.push(actFn(z[i]));
+                }
+            }
+            layerZs.push(z);
+            a = aNext;
+            layerInputs.push(a);
+        }
+        // store activations for drawing
+        for (let l = 0; l < lastActivations.length; l++) {
+            lastActivations[l] = layerInputs[l + 1].slice();
+        }
+        return { outputs: layerInputs[layerInputs.length - 1], zs: layerZs, acts: layerInputs };
+    }
+
+    function backwardSingle(xVec, y) {
+        const { outputs, zs, acts } = forwardSingle(xVec);
+        const L = weights.length;
+        const dW = [];
+        const dB = [];
+        for (let l = 0; l < L; l++) {
+            dW.push(weights[l].map(row => row.map(() => 0)));
+            dB.push(biases[l].map(() => 0));
+        }
+
+        let delta;
+        if (mode === "classification") {
+            // y is 0 or 1
+            const yOneHot = new Array(outputSize).fill(0);
+            yOneHot[y] = 1;
+            delta = outputs.map((o, i) => o - yOneHot[i]); // softmax+CE
+        } else {
+            // regression: MSE
+            delta = outputs.map(o => (o - y)); // d/dz (1/2 (o-y)^2) = (o-y) * 1 (linear)
+        }
+
+        for (let l = L - 1; l >= 0; l--) {
+            const aPrev = acts[l]; // input to layer l (0-index)
+            for (let i = 0; i < delta.length; i++) {
+                dB[l][i] += delta[i];
+                for (let j = 0; j < aPrev.length; j++) {
+                    dW[l][i][j] += delta[i] * aPrev[j];
+                }
+            }
+            if (l > 0) {
+                // propagate delta to previous layer
+                const newDelta = new Array(weights[l][0].length).fill(0);
+                for (let j = 0; j < newDelta.length; j++) {
+                    let s = 0;
+                    for (let i = 0; i < weights[l].length; i++) {
+                        s += weights[l][i][j] * delta[i];
+                    }
+                    // derivative of activation at layer l-1
+                    const zPrev = zs[l - 1][j];
+                    newDelta[j] = s * actDeriv(zPrev);
+                }
+                delta = newDelta;
+            }
+        }
+        return { dW, dB, outputs };
+    }
+
+    // ======== Loss and accuracy ========
+    function computeLossAndAcc() {
+        if (!dataLoaded || dataX.length === 0) return { loss: null, acc: null };
+        let lossSum = 0;
+        let correct = 0;
+        for (let i = 0; i < dataX.length; i++) {
+            const x = dataX[i];
+            const y = dataY[i];
+            const { outputs } = forwardSingle(x);
+            if (mode === "classification") {
+                // cross entropy
+                const probs = outputs;
+                const eps = 1e-9;
+                lossSum += -Math.log((probs[y] || eps));
+                const pred = probs[0] > probs[1] ? 0 : 1;
+                if (pred === y) correct++;
+            } else {
+                const yPred = outputs[0];
+                const diff = yPred - y;
+                lossSum += 0.5 * diff * diff;
+            }
+        }
+        const loss = lossSum / dataX.length;
+        const acc = mode === "classification" ? correct / dataX.length : null;
+        return { loss, acc };
+    }
+
+    // ======== Training ========
+    function resetTrainingState() {
+        trainStepCounter = 0;
+        lossChart.data.labels = [];
+        lossChart.data.datasets[0].data = [];
+        lossChart.update();
+        const { loss, acc } = computeLossAndAcc();
+        if (loss != null) {
+            lossValue.textContent = loss.toFixed(4);
+        } else lossValue.textContent = "–";
+        if (acc != null) accValue.textContent = (acc * 100).toFixed(1) + "%";
+        else accValue.textContent = "–";
+        epochValue.textContent = trainStepCounter;
+        animPhase = "idle";
+        setState("idle", "Idle");
+        drawNetwork();
+        drawDataView();
+    }
+
+    function trainSteps(nSteps) {
+        if (!dataLoaded || dataX.length === 0) return;
+        const lr = parseFloat(lrInput.value) || 0.05;
+        const batchSize = Math.max(1, parseInt(batchInput.value) || 1);
+
+        for (let step = 0; step < nSteps; step++) {
+            // simple mini-batch SGD
+            const idxs = [];
+            for (let b = 0; b < batchSize; b++) {
+                idxs.push(Math.floor(Math.random() * dataX.length));
+            }
+            const accumDW = weights.map(W => W.map(row => row.map(() => 0)));
+            const accumDB = biases.map(b => b.map(() => 0));
+
+            // forward/backward per sample
+            animPhase = "forward";
+            for (const idx of idxs) {
+                const x = dataX[idx];
+                const y = dataY[idx];
+                const { dW, dB } = backwardSingle(x, y);
+                for (let l = 0; l < weights.length; l++) {
+                    for (let i = 0; i < weights[l].length; i++) {
+                        accumDB[l][i] += dB[l][i];
+                        for (let j = 0; j < weights[l][i].length; j++) {
+                            accumDW[l][i][j] += dW[l][i][j];
+                        }
+                    }
+                }
+            }
+            animPhase = "backward";
+            // apply gradient
+            const scale = 1 / batchSize;
+            for (let l = 0; l < weights.length; l++) {
+                for (let i = 0; i < weights[l].length; i++) {
+                    biases[l][i] -= lr * accumDB[l][i] * scale;
+                    for (let j = 0; j < weights[l][i].length; j++) {
+                        weights[l][i][j] -= lr * accumDW[l][i][j] * scale;
+                    }
+                }
+            }
+
+            trainStepCounter++;
+            const { loss, acc } = computeLossAndAcc();
+            if (loss != null) {
+                lossValue.textContent = loss.toFixed(4);
+                lossChart.data.labels.push(trainStepCounter);
+                lossChart.data.datasets[0].data.push(loss);
+                if (lossChart.data.labels.length > 200) {
+                    lossChart.data.labels.shift();
+                    lossChart.data.datasets[0].data.shift();
+                }
+            }
+            if (acc != null) {
+                accValue.textContent = (acc * 100).toFixed(1) + "%";
+            }
+        }
+        epochValue.textContent = trainStepCounter;
+        setState("train", "Training");
+        drawNetwork();
+        drawDataView();
+        lossChart.update();
+        animPhase = "idle";
+        setState("idle", "Idle");
+    }
+
+    function setState(type, text) {
+        stateText.textContent = text;
+        stateDot.className = "state-dot " + (type === "train" ? "state-train" :
+                                            type === "forward" ? "state-forward" :
+                                            type === "backward" ? "state-backward" :
+                                            "state-idle");
+    }
+
+    function startAutoTrain() {
+        if (autoTrain) return;
+        autoTrain = true;
+        trainToggleBtn.textContent = "Stop Auto-Train";
+        function loop() {
+            if (!autoTrain) return;
+            trainSteps(1);
+            setTimeout(loop, 100);
+        }
+        loop();
+    }
+
+    function stopAutoTrain() {
+        autoTrain = false;
+        trainToggleBtn.textContent = "Start Auto-Train";
+    }
+
+    // ======== Data generation ========
+    function loadClassificationDataset() {
+        dataX = [];
+        dataY = [];
+        const w = dataCanvas.width || 400;
+        const h = dataCanvas.height || 260;
+
+        // Two non-linear clusters (like bent shapes)
+        const n = 120;
+        for (let i = 0; i < n; i++) {
+            const t = Math.random() * Math.PI;
+            const r = (0.2 + Math.random() * 0.1);
+            const x1 = -0.5 + r * Math.cos(t);
+            const x2 = 0.0 + r * Math.sin(t);
+            dataX.push([x1, x2]);
+            dataY.push(0);
+        }
+        for (let i = 0; i < n; i++) {
+            const t = Math.random() * Math.PI;
+            const r = (0.2 + Math.random() * 0.1);
+            const x1 = 0.5 + r * Math.cos(t + 0.3);
+            const x2 = 0.1 + r * Math.sin(t + 0.3);
+            dataX.push([x1, x2]);
+            dataY.push(1);
+        }
+        dataLoaded = true;
+        setMode("classification");
+        resetTrainingState();
+    }
+
+    function loadRegressionDataset() {
+        dataX = [];
+        dataY = [];
+        // x from -1.5 to 1.5
+        const n = 120;
+        for (let i = 0; i < n; i++) {
+            const t = -1.5 + (3 * i / (n - 1));
+            const y = Math.sin(2 * t) + (Math.random() - 0.5) * 0.3;
+            dataX.push([t, 0]); // second coordinate not used
+            dataY.push(y);
+        }
+        dataLoaded = true;
+        setMode("regression");
+        resetTrainingState();
+    }
+
+    // ======== Coordinate mapping for data canvas (-1.5..1.5 => screen) ========
+    function xyToCanvas(x1, x2) {
+        const w = dataCanvas.width;
+        const h = dataCanvas.height;
+        const sx = (x1 + 1.5) / 3;
+        const sy = 1 - (x2 + 1.5) / 3;
+        return { x: sx * w, y: sy * h };
+    }
+    function canvasToXY(px, py) {
+        const w = dataCanvas.width;
+        const h = dataCanvas.height;
+        const sx = px / w;
+        const sy = py / h;
+        const x1 = sx * 3 - 1.5;
+        const x2 = (1 - sy) * 3 - 1.5;
+        return [x1, x2];
+    }
+
+    // ======== Drawing: network diagram ========
+    function drawNetwork() {
+        const ctx = netCtx;
+        const w = netCanvas.width;
+        const h = netCanvas.height;
+        ctx.clearRect(0, 0, w, h);
+
+        const layerSizes = [inputSize];
+        for (let i = 0; i < hiddenLayers; i++) {
+            layerSizes.push(neuronsPerLayer);
+        }
+        layerSizes.push(outputSize);
+
+        const nLayers = layerSizes.length;
+        const layerX = [];
+        for (let l = 0; l < nLayers; l++) {
+            layerX.push((l + 1) * (w / (nLayers + 1)));
+        }
+
+        const neuronPos = [];
+        for (let l = 0; l < nLayers; l++) {
+            const count = layerSizes[l];
+            const positions = [];
+            for (let i = 0; i < count; i++) {
+                const y = (i + 1) * (h / (count + 1));
+                positions.push({ x: layerX[l], y });
+            }
+            neuronPos.push(positions);
+        }
+
+        // connections
+        ctx.lineWidth = 1;
+        for (let l = 0; l < nLayers - 1; l++) {
+            const fromLayer = neuronPos[l];
+            const toLayer = neuronPos[l + 1];
+            for (let i = 0; i < fromLayer.length; i++) {
+                for (let j = 0; j < toLayer.length; j++) {
+                    ctx.beginPath();
+                    if (animPhase === "forward") ctx.strokeStyle = "#60a5fa";
+                    else if (animPhase === "backward") ctx.strokeStyle = "#f97316";
+                    else ctx.strokeStyle = "#d1d5db";
+                    ctx.moveTo(fromLayer[i].x + 8, fromLayer[i].y);
+                    ctx.lineTo(toLayer[j].x - 8, toLayer[j].y);
+                    ctx.stroke();
+                }
+            }
+        }
+
+        // neurons
+        for (let l = 0; l < nLayers; l++) {
+            const positions = neuronPos[l];
+            const radius = 10;
+            for (let i = 0; i < positions.length; i++) {
+                const pos = positions[i];
+                let act = 0;
+                if (l > 0 && lastActivations[l - 1]) {
+                    act = lastActivations[l - 1][i] || 0;
+                }
+                // map activation to color intensity
+                let intensity = 0;
+                if (mode === "classification") {
+                    intensity = Math.max(0, Math.min(1, act));
+                } else {
+                    intensity = 0.5 + 0.5 * Math.tanh(act);
+                }
+                const base = 240;
+                const col = Math.round(base - intensity * 120);
+                ctx.beginPath();
+                ctx.fillStyle = `rgb(${col},${col},255)`;
+                ctx.strokeStyle = "#111827";
+                ctx.lineWidth = 1.2;
+                ctx.arc(pos.x, pos.y, radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                // labels for layer type
+                if (l === 0 && i === 0) {
+                    ctx.fillStyle = "#4b5563";
+                    ctx.font = "10px system-ui";
+                    ctx.fillText("Input", pos.x - 14, pos.y - 16);
+                } else if (l === nLayers - 1 && i === 0) {
+                    ctx.fillStyle = "#4b5563";
+                    ctx.font = "10px system-ui";
+                    ctx.fillText("Output", pos.x - 18, pos.y - 16);
+                } else if (l === 1 && i === 0) {
+                    ctx.fillStyle = "#4b5563";
+                    ctx.font = "10px system-ui";
+                    ctx.fillText("Hidden", pos.x - 18, pos.y - 16);
+                }
+            }
+        }
+    }
+
+    // ======== Drawing: data & decision boundary ========
+    function drawDataView() {
+        const ctx = dataCtx;
+        const w = dataCanvas.width;
+        const h = dataCanvas.height;
+        ctx.clearRect(0, 0, w, h);
+
+        // grid background
+        ctx.strokeStyle = "#e5e7eb";
+        ctx.lineWidth = 1;
+        const step = 40;
+        for (let x = 0; x < w; x += step) {
+            ctx.beginPath();
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, h);
+            ctx.stroke();
+        }
+        for (let y = 0; y < h; y += step) {
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(w, y);
+            ctx.stroke();
+        }
+
+        if (!dataLoaded || dataX.length === 0) return;
+
+        if (mode === "classification") {
+            // decision boundary
+            const gridStep = 10;
+            const img = ctx.createImageData(w, h);
+            const data = img.data;
+            for (let py = 0; py < h; py += gridStep) {
+                for (let px = 0; px < w; px += gridStep) {
+                    const [x1, x2] = canvasToXY(px, py);
+                    const { outputs } = forwardSingle([x1, x2]);
+                    const p0 = outputs[0];
+                    const p1 = outputs[1];
+                    // choose color by class probability
+                    const r = Math.round(255 * p1);
+                    const g = Math.round(255 * p0);
+                    const b = 200;
+                    for (let dy = 0; dy < gridStep; dy++) {
+                        const yy = py + dy;
+                        if (yy >= h) break;
+                        for (let dx = 0; dx < gridStep; dx++) {
+                            const xx = px + dx;
+                            if (xx >= w) break;
+                            const idx = (yy * w + xx) * 4;
+                            data[idx] = r;
+                            data[idx + 1] = g;
+                            data[idx + 2] = b;
+                            data[idx + 3] = 60; // alpha
+                        }
+                    }
+                }
+            }
+            ctx.putImageData(img, 0, 0);
+        }
+
+        // draw samples
+        for (let i = 0; i < dataX.length; i++) {
+            const [x1, x2] = dataX[i];
+            const p = xyToCanvas(x1, x2);
+            ctx.beginPath();
+            if (mode === "classification") {
+                ctx.fillStyle = dataY[i] === 0 ? "#3b82f6" : "#ef4444";
+            } else {
+                ctx.fillStyle = "#10b981";
+            }
+            ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = 1;
+            ctx.stroke();
+        }
+
+        // regression curve
+        if (mode === "regression") {
+            ctx.beginPath();
+            let first = true;
+            ctx.strokeStyle = "#111827";
+            ctx.lineWidth = 2;
+            const nSeg = 120;
+            for (let i = 0; i <= nSeg; i++) {
+                const x1 = -1.5 + (3 * i / nSeg);
+                const { outputs } = forwardSingle([x1, 0]);
+                const yPred = outputs[0];
+                const p = xyToCanvas(x1, yPred);
+                if (first) {
+                    ctx.moveTo(p.x, p.y);
+                    first = false;
+                } else ctx.lineTo(p.x, p.y);
+            }
+            ctx.stroke();
+        }
+    }
+
+    // ======== Prediction ========
+    function runPrediction() {
+        const x1 = parseFloat(predX1.value) || 0;
+        const x2 = parseFloat(predX2.value) || 0;
+        const { outputs } = forwardSingle([x1, x2]);
+        drawNetwork(); // update neuron colors with activation
+
+        if (mode === "classification") {
+            const probs = outputs;
+            const predClass = probs[0] > probs[1] ? 0 : 1;
+            predValue.textContent = `Class ${predClass} (p0=${probs[0].toFixed(2)}, p1=${probs[1].toFixed(2)})`;
+            predRawValue.textContent = probs.map(v => v.toFixed(3)).join(", ");
+        } else {
+            const yPred = outputs[0];
+            predValue.textContent = yPred.toFixed(3);
+            predRawValue.textContent = yPred.toFixed(5);
+        }
+        setState("forward", "Forward pass (prediction)");
+        setTimeout(() => setState("idle", "Idle"), 300);
+    }
+
+    // ======== UI wiring ========
+    modeClsBtn.addEventListener("click", () => {
+        modeClsBtn.classList.add("active");
+        modeRegBtn.classList.remove("active");
+        setMode("classification");
+    });
+    modeRegBtn.addEventListener("click", () => {
+        modeRegBtn.classList.add("active");
+        modeClsBtn.classList.remove("active");
+        setMode("regression");
+    });
+
+    applyArchBtn.addEventListener("click", () => {
+        hiddenLayers = Math.max(1, Math.min(3, parseInt(hiddenLayersInput.value) || 1));
+        neuronsPerLayer = Math.max(2, Math.min(10, parseInt(neuronsPerLayerInput.value) || 4));
+        activationName = activationSelect.value;
+        initNetwork();
+        resetTrainingState();
+        drawNetwork();
+    });
+
+    trainStepBtn.addEventListener("click", () => {
+        const steps = Math.max(1, parseInt(stepsInput.value) || 1);
+        trainSteps(steps);
+    });
+
+    trainToggleBtn.addEventListener("click", () => {
+        if (autoTrain) stopAutoTrain();
+        else startAutoTrain();
+    });
+
+    resetWeightsBtn.addEventListener("click", () => {
+        initNetwork();
+        resetTrainingState();
+    });
+
+    predictBtn.addEventListener("click", runPrediction);
+    clsDatasetBtn.addEventListener("click", loadClassificationDataset);
+    regDatasetBtn.addEventListener("click", loadRegressionDataset);
+
+    // ======== Initial setup ========
+    initNetwork();
+    drawNetwork();
+    drawDataView();
+})();
+</script>
+</body>
+</html>
